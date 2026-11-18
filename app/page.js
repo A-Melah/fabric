@@ -1,8 +1,14 @@
 "use client";
 
-import React, { useState, useEffect, useRef } from "react";
+import React, {
+  useState,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+} from "react";
 import Image from "next/image";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import {
   Heart,
   Gift,
@@ -19,6 +25,12 @@ import {
   Check,
   Landmark,
   Phone,
+  Video,
+  Send,
+  AlertCircle,
+  Feather,
+  X,
+  RotateCw,
 } from "lucide-react";
 
 /* ================= EDIT THESE ================= */
@@ -27,7 +39,9 @@ const VENUE_ADDRESS =
   "Opposite Rainoil Filling Station, PTI Road, Effurun Delta State"; // TODO
 const MAP_QUERY =
   "Kingdom Hall of Jehovah's witnesses, PTI road, Effurun GRA, Warri 330102, Delta"; // TODO: exact address
-const WEDDING_ISO = "2026-12-12T13:00:00+01:00";
+const WEDDING_ISO = "2026-12-12T11:00:00+01:00"; // Kingdom Hall talk, 11:00 AM WAT
+// Paste the Zoom link here once you have it. While empty, a "coming soon" note shows.
+const ZOOM_LINK = "";
 // Set to true once real gallery photos are in /public/images/gallery/.
 // Cards without an image URL (or whose file is missing) still fall back to a placeholder.
 const GALLERY_USE_IMAGES = true;
@@ -246,6 +260,50 @@ function FloatingGift() {
           className="fixed bottom-6 left-6 z-50 p-4 rounded-full bg-white/90 border border-wedding-gold/60 text-wedding-lilacDeep shadow-glass hover:bg-white transition"
         >
           <Gift className="w-4 h-4" />
+        </motion.button>
+      )}
+    </AnimatePresence>
+  );
+}
+
+function FloatingWish({ onClick, hidden }) {
+  const [pastHero, setPastHero] = useState(false);
+  const [wishesInView, setWishesInView] = useState(false);
+
+  useEffect(() => {
+    const onScroll = () =>
+      setPastHero(window.scrollY > window.innerHeight * 0.7);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
+  useEffect(() => {
+    const el = document.getElementById("wishes");
+    if (!el) return;
+    const obs = new IntersectionObserver(
+      ([e]) => setWishesInView(e.isIntersecting),
+      { threshold: 0.05 },
+    );
+    obs.observe(el);
+    return () => obs.disconnect();
+  }, []);
+
+  return (
+    <AnimatePresence>
+      {pastHero && !wishesInView && !hidden && (
+        <motion.button
+          type="button"
+          onClick={onClick}
+          aria-label="Write a wish"
+          title="Write a wish"
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: 20 }}
+          whileTap={{ scale: 0.94 }}
+          className="fixed bottom-24 right-6 z-50 p-4 rounded-full bg-white/90 border border-wedding-gold/60 text-wedding-lilacDeep shadow-glass hover:bg-white transition"
+        >
+          <Feather className="w-4 h-4" />
         </motion.button>
       )}
     </AnimatePresence>
@@ -561,6 +619,905 @@ function PhotoStack({ photos }) {
   );
 }
 
+/* ---------- Best wishes: visitors leave a note, everyone can read them ---------- */
+
+const WISH_INPUT =
+  "w-full bg-wedding-ivory border border-wedding-gold/40 rounded-xl px-4 py-3 text-wedding-ink focus:outline-none focus:border-wedding-lilacDeep transition text-sm";
+
+function formatWishDate(value) {
+  const d = new Date(value);
+  if (!value || isNaN(d.getTime())) return "";
+  return d.toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+}
+
+/* ---------- Wishes shade: notification-style cards that drift upward and stack at the top ---------- */
+
+const WISH_CLOSED_PX = 44; // about two lines of text on the front of a note
+
+function WishCard({ w, i, wid, open, onToggle, isNew }) {
+  const reduce = useReducedMotion();
+  const [canFlip, setCanFlip] = useState(false);
+  const [frontH, setFrontH] = useState(96);
+  const [backH, setBackH] = useState(96);
+  const frontRef = useRef(null);
+  const backRef = useRef(null);
+  const bodyRef = useRef(null);
+
+  // Only long wishes can be turned over: check once whether the preview is clipped
+  useEffect(() => {
+    const el = bodyRef.current;
+    if (el && el.scrollHeight > WISH_CLOSED_PX + 2) setCanFlip(true);
+  }, [w.message]);
+
+  // Each side has its own height; the card grows or shrinks as it turns
+  useEffect(() => {
+    const front = frontRef.current;
+    const back = backRef.current;
+    if (!front || !back) return;
+    const measure = () => {
+      setFrontH(front.offsetHeight);
+      setBackH(back.offsetHeight);
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(front);
+    ro.observe(back);
+    return () => ro.disconnect();
+  }, [w.message, w.name]);
+
+  const flipped = open && canFlip;
+  const dur = reduce ? "0s" : "0.6s";
+
+  const face =
+    "absolute left-0 right-0 top-0 rounded-2xl gold-border shadow-glass px-4 py-3 [backface-visibility:hidden] [-webkit-backface-visibility:hidden]";
+
+  return (
+    <motion.div
+      variants={{
+        hidden: { opacity: 0, y: 36, scale: 0.95 },
+        show: {
+          opacity: 1,
+          y: 0,
+          scale: 1,
+          transition: {
+            type: "spring",
+            stiffness: 130,
+            damping: 20,
+            delayChildren: 0.12,
+            staggerChildren: 0.1,
+            delay: (i % 6) * 0.09,
+          },
+        },
+      }}
+      data-wish-id={wid}
+      initial={reduce ? false : "hidden"}
+      whileInView="show"
+      viewport={{ once: true, amount: 0.25 }}
+      className="mb-3"
+    >
+      <div
+        role={canFlip ? "button" : undefined}
+        tabIndex={canFlip ? 0 : undefined}
+        aria-pressed={canFlip ? flipped : undefined}
+        aria-label={canFlip ? `Turn over the wish from ${w.name}` : undefined}
+        onClick={canFlip ? onToggle : undefined}
+        onKeyDown={
+          canFlip
+            ? (e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  onToggle();
+                }
+              }
+            : undefined
+        }
+        className={canFlip ? "cursor-pointer" : ""}
+        style={{ perspective: 1100 }}
+      >
+        <div
+          className="relative"
+          style={{
+            height: flipped ? backH : frontH,
+            transformStyle: "preserve-3d",
+            transform: flipped ? "rotateY(180deg)" : "rotateY(0deg)",
+            transition: `transform ${dur} cubic-bezier(0.22, 1, 0.36, 1), height ${dur} cubic-bezier(0.22, 1, 0.36, 1)`,
+          }}
+        >
+          {/* FRONT: who wrote it, plus a two-line preview */}
+          <div
+            ref={frontRef}
+            className={`${face} glass-sheen bg-white ${isNew ? "ring-2 ring-wedding-gold/60" : ""}`}
+            aria-hidden={flipped}
+          >
+            <div className="flex items-center gap-2.5 mb-1.5">
+              <motion.span
+                variants={{
+                  hidden: { scale: 0, rotate: -90 },
+                  show: {
+                    scale: 1,
+                    rotate: 0,
+                    transition: { type: "spring", stiffness: 260, damping: 14 },
+                  },
+                }}
+                className="w-8 h-8 rounded-full gold-fill flex items-center justify-center font-display text-base text-wedding-ink shrink-0"
+              >
+                {(w.name || "?").trim().charAt(0).toUpperCase()}
+              </motion.span>
+              <motion.span
+                variants={{
+                  hidden: { opacity: 0, x: -14 },
+                  show: { opacity: 1, x: 0, transition: { duration: 0.4 } },
+                }}
+                className="font-display italic text-wedding-lilacDeep truncate flex-1"
+              >
+                {w.name}
+              </motion.span>
+              {isNew && (
+                <span className="animate-pulse text-[10px] font-medium px-2 py-0.5 rounded-full gold-fill text-wedding-ink shrink-0">
+                  New
+                </span>
+              )}
+              <motion.span
+                variants={{
+                  hidden: { opacity: 0 },
+                  show: { opacity: 1, transition: { duration: 0.5 } },
+                }}
+                className="text-[11px] text-wedding-inkSoft/70 shrink-0"
+              >
+                {formatWishDate(w.createdAt)}
+              </motion.span>
+              {canFlip && (
+                <RotateCw
+                  aria-hidden="true"
+                  className="w-4 h-4 shrink-0 text-wedding-lilacDeep"
+                />
+              )}
+            </div>
+            <motion.div
+              ref={bodyRef}
+              variants={{
+                hidden: { clipPath: "inset(0 100% 0 0)", opacity: 0.4 },
+                show: {
+                  clipPath: "inset(0 0% 0 0)",
+                  opacity: 1,
+                  transition: { duration: 0.8, ease: [0.22, 1, 0.36, 1] },
+                },
+              }}
+              className="relative overflow-hidden"
+              style={{ maxHeight: WISH_CLOSED_PX }}
+            >
+              <p className="text-sm text-wedding-ink leading-snug whitespace-pre-line wrap-break-word">
+                {w.message}
+              </p>
+              {canFlip && (
+                <span className="absolute inset-x-0 bottom-0 h-4 bg-linear-to-t from-white to-transparent pointer-events-none" />
+              )}
+            </motion.div>
+          </div>
+
+          {/* BACK: the whole note, turned over */}
+          <div
+            ref={backRef}
+            className={`${face} bg-linear-to-br from-white via-wedding-ivory to-wedding-mist`}
+            style={{ transform: "rotateY(180deg)" }}
+            aria-hidden={!flipped}
+          >
+            <span
+              aria-hidden="true"
+              className="gold-text font-display text-5xl leading-none block h-6 select-none"
+            >
+              &ldquo;
+            </span>
+            <p className="text-sm text-wedding-ink leading-relaxed whitespace-pre-line wrap-break-word">
+              {w.message}
+            </p>
+            <div className="mt-3 flex items-center justify-between gap-3">
+              <span className="font-display italic text-wedding-lilacDeep truncate">
+                {w.name}
+              </span>
+              <span className="text-[11px] text-wedding-inkSoft/70 shrink-0">
+                tap to turn back
+              </span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </motion.div>
+  );
+}
+
+/** Soft ambient particles behind the wishes: rising petals and drifting gold glitter. */
+function WishAmbient() {
+  return (
+    <div
+      aria-hidden="true"
+      className="absolute -inset-x-3 -inset-y-4 overflow-hidden pointer-events-none z-0"
+    >
+      <style>{`
+        @keyframes wish-rise {
+          0%   { transform: translate3d(0, 0, 0) rotate(0deg); opacity: 0; }
+          12%  { opacity: var(--o, 0.7); }
+          88%  { opacity: var(--o, 0.7); }
+          100% { transform: translate3d(var(--dx, 24px), -85vh, 0) rotate(var(--r, 200deg)); opacity: 0; }
+        }
+        @keyframes wish-twinkle {
+          0%, 100% { opacity: 0.25; transform: scale(0.6); }
+          50%      { opacity: 1;    transform: scale(1.15); }
+        }
+      `}</style>
+
+      {/* petals */}
+      {Array.from({ length: 12 }).map((_, i) => {
+        const size = 14 + ((i * 5) % 4) * 5;
+        return (
+          <span
+            key={`p${i}`}
+            className="absolute will-change-transform"
+            style={{
+              left: `${(i * 29 + 6) % 94}%`,
+              bottom: -30,
+              width: size,
+              height: size,
+              "--o": 0.55,
+              "--dx": `${i % 2 ? 30 : -30}px`,
+              "--r": `${i % 2 ? 220 : -220}deg`,
+              animation: `wish-rise ${16 + (i % 5) * 3}s linear ${(i * 1.7) % 14}s infinite`,
+            }}
+          >
+            <Blossom
+              className="w-full h-full"
+              color={PETALS[i % PETALS.length]}
+            />
+          </span>
+        );
+      })}
+
+      {/* gold glitter */}
+      {Array.from({ length: 16 }).map((_, i) => {
+        const size = 5 + (i % 3) * 3;
+        return (
+          <span
+            key={`g${i}`}
+            className="absolute will-change-transform"
+            style={{
+              left: `${(i * 41 + 11) % 96}%`,
+              bottom: -20,
+              width: size,
+              height: size,
+              "--o": 0.9,
+              "--dx": `${i % 2 ? 14 : -14}px`,
+              "--r": "0deg",
+              animation: `wish-rise ${20 + (i % 4) * 4}s linear ${(i * 1.3) % 16}s infinite`,
+            }}
+          >
+            <span
+              className="block w-full h-full gold-fill [clip-path:polygon(50%_0,60%_40%,100%_50%,60%_60%,50%_100%,40%_60%,0_50%,40%_40%)]"
+              style={{
+                animation: `wish-twinkle ${2 + (i % 3)}s ease-in-out ${(i % 5) * 0.4}s infinite`,
+              }}
+            />
+          </span>
+        );
+      })}
+    </div>
+  );
+}
+
+function WishShade({ wishes, freshKeys }) {
+  const reduceMotion = useReducedMotion();
+  const boxRef = useRef(null);
+  const contentRef = useRef(null);
+  const [openId, setOpenId] = useState(null);
+  const openRef = useRef(null);
+  const openedAt = useRef(0);
+  const holdRef = useRef(false);
+  const holdTimer = useRef(null);
+  const [loop, setLoop] = useState(false);
+  // The list is a ring: the first card that leaves the top is moved to the bottom, so the flow never ends
+  const [headId, setHeadId] = useState(null);
+  const pendingShift = useRef(0);
+  const syncRef = useRef(false);
+  const lastRotate = useRef(0);
+
+  const idOf = (w) => `${w.name}|${w.message}`;
+
+  const list = useMemo(() => {
+    if (!loop || !headId) return wishes;
+    const at = wishes.findIndex((w) => idOf(w) === headId);
+    if (at <= 0) return wishes;
+    return [...wishes.slice(at), ...wishes.slice(0, at)];
+  }, [wishes, loop, headId]);
+
+  useEffect(() => {
+    openRef.current = openId;
+    if (openId === null) return;
+    // a turned-over note folds back by itself after a while, and the flow restarts
+    const t = setTimeout(() => setOpenId(null), 40000);
+    return () => clearTimeout(t);
+  }, [openId]);
+
+  const hold = () => {
+    clearTimeout(holdTimer.current);
+    holdRef.current = true;
+  };
+  const release = (ms) => {
+    clearTimeout(holdTimer.current);
+    holdTimer.current = setTimeout(() => {
+      holdRef.current = false;
+    }, ms);
+  };
+  useEffect(() => () => clearTimeout(holdTimer.current), []);
+
+  const findCard = (id) =>
+    Array.from(contentRef.current?.children || []).find(
+      (c) => c.dataset.wishId === id,
+    );
+
+  const toggle = (id) => {
+    openedAt.current = Date.now();
+    const opening = openRef.current !== id;
+    setOpenId(opening ? id : null);
+    if (opening) {
+      // bring the note to the top of the window so all of it can be read
+      const box = boxRef.current;
+      const card = findCard(id);
+      if (box && card) {
+        box.scrollTo({
+          top: Math.max(0, card.offsetTop - 8),
+          behavior: "smooth",
+        });
+      }
+    }
+  };
+
+  // Is there more content than fits in the window? Only then does the list flow.
+  useEffect(() => {
+    const box = boxRef.current;
+    const content = contentRef.current;
+    if (!box || !content) return;
+    const measure = () => setLoop(content.offsetHeight > box.clientHeight + 24);
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(content);
+    ro.observe(box);
+    return () => ro.disconnect();
+  }, [wishes.length]);
+
+  // Cards are moved between the two ends of the list, always keeping a buffer so the reader never sees a gap
+  const BUF = 120;
+  const rotate = (dir) => {
+    const box = boxRef.current;
+    const content = contentRef.current;
+    if (!box || !content || list.length < 2) return;
+    // a shift that never got applied must not block the ring for good
+    if (pendingShift.current && Date.now() - lastRotate.current > 300)
+      pendingShift.current = 0;
+    if (pendingShift.current) return;
+    const kids = content.children;
+    if (kids.length < 2) return;
+    const st = box.scrollTop;
+    if (dir === 1) {
+      // move every card that is already well above the window to the bottom
+      let k = 0;
+      while (
+        k < kids.length - 1 &&
+        kids[k + 1].offsetTop - kids[0].offsetTop <= st - BUF
+      )
+        k++;
+      if (k < 1) return;
+      pendingShift.current = kids[k].offsetTop - kids[0].offsetTop;
+      setHeadId(idOf(list[k]));
+    } else {
+      // bring cards from the bottom to the top until there is room above the window
+      let add = 0;
+      let m = 0;
+      while (st + add < BUF && m < kids.length - 1) {
+        add += kids[kids.length - 1 - m].offsetHeight + 12;
+        m++;
+      }
+      if (m < 1) return;
+      pendingShift.current = -add;
+      setHeadId(idOf(list[list.length - m]));
+    }
+    lastRotate.current = Date.now();
+  };
+
+  // Keep the reader's place when a card is moved from one end to the other
+  useLayoutEffect(() => {
+    const box = boxRef.current;
+    if (box && pendingShift.current) {
+      box.scrollTop -= pendingShift.current;
+      pendingShift.current = 0;
+      syncRef.current = true;
+    }
+  }, [headId]);
+
+  // Flow upward on its own; pause while hovering, touching or reading an open wish
+  useEffect(() => {
+    if (reduceMotion || !loop) return;
+    const el = boxRef.current;
+    if (!el) return;
+    const SPEED = 24; // pixels per second
+    let raf;
+    let last = performance.now();
+    let pos = el.scrollTop;
+    const tick = (now) => {
+      const dt = Math.min(now - last, 64) / 1000;
+      last = now;
+      if (syncRef.current) {
+        pos = el.scrollTop;
+        syncRef.current = false;
+      }
+      if (holdRef.current || openRef.current !== null) {
+        pos = el.scrollTop; // follow wherever the reader scrolled to
+      } else {
+        pos += SPEED * dt;
+        el.scrollTop = pos;
+        rotate(1);
+      }
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reduceMotion, loop, list]);
+
+  const onScroll = (e) => {
+    const el = e.currentTarget;
+    // an opened note folds back only once the reader has scrolled it out of view,
+    // so a long note can still be scrolled through while reading it
+    if (openRef.current !== null && Date.now() - openedAt.current > 900) {
+      const card = findCard(openRef.current);
+      if (card) {
+        const c = card.getBoundingClientRect();
+        const b = el.getBoundingClientRect();
+        if (c.bottom < b.top + 24 || c.top > b.bottom - 24) setOpenId(null);
+      } else {
+        setOpenId(null);
+      }
+    }
+    // hand scrolling keeps the ring going in both directions
+    if (loop && holdRef.current && Date.now() - lastRotate.current > 150) {
+      rotate(1);
+      if (el.scrollTop < BUF) rotate(-1);
+    }
+  };
+
+  const reading = openId !== null;
+  const maskImg =
+    loop && !reading
+      ? "linear-gradient(to bottom, transparent, #000 5%, #000 95%, transparent)"
+      : undefined;
+
+  return (
+    <div className="relative">
+      {!reduceMotion && <WishAmbient />}
+      <div
+        ref={boxRef}
+        onScroll={onScroll}
+        onMouseEnter={hold}
+        onMouseLeave={() => release(400)}
+        onTouchStart={hold}
+        onTouchEnd={() => release(3000)}
+        onTouchCancel={() => release(3000)}
+        onWheel={() => {
+          hold();
+          release(2500);
+        }}
+        className={`relative z-10 overflow-y-auto px-1 pt-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [overflow-anchor:none] transition-[max-height] duration-500 ease-out ${
+          reading ? "max-h-[74vh] md:max-h-165" : "max-h-[52vh] md:max-h-140"
+        }`}
+        style={{ WebkitMaskImage: maskImg, maskImage: maskImg }}
+      >
+        <div ref={contentRef} className="flow-root">
+          {list.map((w, i) => {
+            const id = idOf(w);
+            return (
+              <WishCard
+                key={id}
+                w={w}
+                i={i}
+                wid={id}
+                open={openId === id}
+                isNew={freshKeys?.has(id)}
+                onToggle={() => toggle(id)}
+              />
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Wishes({ fade, composeOpen, setComposeOpen }) {
+  const [wishes, setWishes] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  // "website" is a hidden honeypot field: real people leave it empty
+  const [form, setForm] = useState({ name: "", message: "", website: "" });
+  const [sending, setSending] = useState(false);
+  const [sent, setSent] = useState(false);
+  const [error, setError] = useState("");
+  // Wishes that arrive while the page is open are flagged "New" for a while
+  const [freshKeys, setFreshKeys] = useState(() => new Set());
+  const shownKeys = useRef(new Set());
+  const markFresh = (items) => {
+    const keys = items.map((w) => `${w.name}|${w.message}`);
+    setFreshKeys((prev) => new Set([...prev, ...keys]));
+    setTimeout(() => {
+      setFreshKeys((prev) => {
+        const next = new Set(prev);
+        keys.forEach((k) => next.delete(k));
+        return next;
+      });
+    }, 12000);
+  };
+  // Same wish = same name + message (the local copy and the server copy have different timestamps)
+  const wishKey = (w) => `${w.name}|${w.message}`;
+
+  useEffect(() => {
+    let off = false;
+
+    const load = async (first) => {
+      try {
+        const res = await fetch("/api/wishes", { cache: "no-store" });
+        const data = await res.json();
+        const raw = Array.isArray(data.wishes) ? data.wishes : [];
+        const seenKeys = new Set();
+        const list = raw.filter((w) => {
+          const k = wishKey(w);
+          if (seenKeys.has(k)) return false;
+          seenKeys.add(k);
+          return true;
+        });
+        if (off) return;
+        if (first) {
+          shownKeys.current = new Set(list.map(wishKey));
+          setWishes(list);
+        } else {
+          const fresh = list.filter((w) => !shownKeys.current.has(wishKey(w)));
+          if (fresh.length) {
+            fresh.forEach((w) => shownKeys.current.add(wishKey(w)));
+            setWishes((cur) => [...fresh, ...cur]);
+            markFresh(fresh);
+          }
+        }
+        setLoadError(false);
+      } catch {
+        if (!off && first) setLoadError(true);
+      } finally {
+        if (!off && first) setLoading(false);
+      }
+    };
+
+    load(true);
+    // Quiet background check every 30s, skipped while the tab is hidden
+    const id = setInterval(() => {
+      if (document.visibilityState === "visible") load(false);
+    }, 30000);
+    return () => {
+      off = true;
+      clearInterval(id);
+    };
+  }, []);
+
+  const submit = async (e) => {
+    e.preventDefault();
+    const name = form.name.trim();
+    const message = form.message.trim();
+    if (!name || !message) {
+      setError("Please add your name and your message.");
+      return;
+    }
+    setSending(true);
+    setError("");
+    try {
+      const res = await fetch("/api/wishes", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name, message, website: form.website }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        const mine = { name, message, createdAt: new Date().toISOString() };
+        shownKeys.current.add(wishKey(mine));
+        setWishes((w) =>
+          w.some((x) => wishKey(x) === wishKey(mine)) ? w : [mine, ...w],
+        );
+        markFresh([mine]);
+        setForm({ name: "", message: "", website: "" });
+        setComposeOpen(false);
+        setSent(true);
+        setTimeout(() => setSent(false), 6000);
+      } else {
+        setError(
+          data.message || "Could not send your wishes. Please try again.",
+        );
+      }
+    } catch {
+      setError("Network error. Please try again.");
+    } finally {
+      setSending(false);
+    }
+  };
+
+  // Esc closes the form; the page behind doesn't scroll while it is open
+  useEffect(() => {
+    if (!composeOpen) return;
+    const onKey = (e) => e.key === "Escape" && setComposeOpen(false);
+    window.addEventListener("keydown", onKey);
+    document.body.style.overflow = "hidden";
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.body.style.overflow = "";
+    };
+  }, [composeOpen, setComposeOpen]);
+
+  return (
+    <>
+      <section
+        id="wishes"
+        className="relative py-24 px-6 bg-wedding-mist overflow-hidden"
+      >
+        <BloomScatter count={6} className="opacity-50" />
+        <div className="relative z-10 max-w-2xl mx-auto">
+          <motion.div {...fade} className="text-center mb-10">
+            <Heart className="w-8 h-8 text-wedding-gold mx-auto mb-3 fill-current" />
+            <h2 className="text-4xl md:text-5xl mb-3 text-wedding-lilacDeep">
+              Best wishes
+            </h2>
+            <p className="text-wedding-inkSoft text-sm md:text-base max-w-md mx-auto">
+              Leave a kind word for Franca &amp; Abanum. Every message will be
+              read and treasured.
+            </p>
+          </motion.div>
+
+          <motion.div {...fade} className="text-center -mt-2 mb-10">
+            <button
+              type="button"
+              onClick={() => setComposeOpen(true)}
+              className="inline-flex items-center gap-2 bg-wedding-lilacDeep hover:bg-wedding-lilac text-white px-6 py-3 rounded-full font-medium transition shadow-glass border border-wedding-gold/60"
+            >
+              <Feather className="w-4 h-4" /> Write a wish
+            </button>
+          </motion.div>
+
+          <div className="mt-10 space-y-4">
+            {loading && (
+              <div aria-live="polite" aria-busy="true">
+                <div className="flex flex-col items-center gap-2 mb-6">
+                  <div className="relative w-12 h-12">
+                    <span
+                      className="absolute inset-0"
+                      style={{ animation: "bloom-turn 6s linear infinite" }}
+                    >
+                      <Blossom className="w-full h-full" color="#b79fd9" />
+                    </span>
+                    <motion.span
+                      className="absolute -left-4 top-6 w-5 h-5"
+                      animate={{ y: [0, -6, 0], opacity: [0.5, 1, 0.5] }}
+                      transition={{ duration: 2, repeat: Infinity }}
+                    >
+                      <Blossom className="w-full h-full" color="#ead7a0" />
+                    </motion.span>
+                    <motion.span
+                      className="absolute -right-4 top-1 w-4 h-4"
+                      animate={{ y: [0, -5, 0], opacity: [0.5, 1, 0.5] }}
+                      transition={{ duration: 2, repeat: Infinity, delay: 0.7 }}
+                    >
+                      <Blossom className="w-full h-full" color="#d9cbee" />
+                    </motion.span>
+                  </div>
+                  <p className="font-display italic text-wedding-lilacDeep">
+                    Gathering warm wishes
+                    {[0, 1, 2].map((d) => (
+                      <motion.span
+                        key={d}
+                        animate={{ opacity: [0.2, 1, 0.2] }}
+                        transition={{
+                          duration: 1.2,
+                          repeat: Infinity,
+                          delay: d * 0.2,
+                        }}
+                      >
+                        .
+                      </motion.span>
+                    ))}
+                  </p>
+                </div>
+
+                {/* shimmering placeholder cards */}
+                <div className="space-y-4">
+                  {[0, 1, 2].map((k) => (
+                    <div
+                      key={k}
+                      className="relative overflow-hidden bg-white/80 gold-border rounded-2xl shadow-glassSoft px-5 py-5"
+                    >
+                      <div className="h-3 rounded-full bg-wedding-mist w-11/12 mb-3" />
+                      <div className="h-3 rounded-full bg-wedding-mist w-8/12 mb-5" />
+                      <div className="flex items-center gap-3">
+                        <div className="w-9 h-9 rounded-full bg-wedding-mist" />
+                        <div className="h-3 rounded-full bg-wedding-mist w-24" />
+                      </div>
+                      <motion.span
+                        aria-hidden="true"
+                        className="absolute inset-y-0 w-1/2 bg-linear-to-r from-transparent via-white/80 to-transparent"
+                        initial={{ x: "-100%" }}
+                        animate={{ x: "300%" }}
+                        transition={{
+                          duration: 1.8,
+                          repeat: Infinity,
+                          ease: "easeInOut",
+                          delay: k * 0.25,
+                        }}
+                      />
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+            {!loading && loadError && (
+              <p className="text-center text-sm text-wedding-inkSoft">
+                We couldn't load the wishes right now.
+              </p>
+            )}
+            {!loading && !loadError && wishes.length === 0 && (
+              <p className="text-center text-sm text-wedding-inkSoft">
+                Be the first to leave a wish.
+              </p>
+            )}
+
+            {wishes.length > 0 && (
+              <WishShade wishes={wishes.slice(0, 60)} freshKeys={freshKeys} />
+            )}
+          </div>
+        </div>
+      </section>
+      {/* Thank-you toast */}
+      <AnimatePresence>
+        {sent && (
+          <motion.div
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 20 }}
+            role="status"
+            className="fixed bottom-24 left-1/2 -translate-x-1/2 z-80 flex items-center gap-2 bg-white gold-border rounded-full shadow-glass px-5 py-3 text-sm text-wedding-lilacDeep"
+          >
+            <Check className="w-4 h-4" /> Thank you! Your wish has been sent.
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Write-a-wish form */}
+      <AnimatePresence>
+        {composeOpen && (
+          <motion.div
+            className="fixed inset-0 z-80 flex items-end sm:items-center justify-center sm:p-6"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.2 }}
+          >
+            <div
+              className="absolute inset-0 bg-wedding-ink/50 backdrop-blur-sm"
+              onClick={() => setComposeOpen(false)}
+            />
+            <motion.form
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="wish-title"
+              onSubmit={submit}
+              initial={{ y: 60, opacity: 0 }}
+              animate={{ y: 0, opacity: 1 }}
+              exit={{ y: 60, opacity: 0 }}
+              transition={{ type: "spring", stiffness: 220, damping: 26 }}
+              className="relative w-full max-w-md max-h-[92dvh] overflow-y-auto bg-wedding-ivory gold-border rounded-t-3xl sm:rounded-3xl shadow-glass p-6 space-y-4"
+            >
+              <div className="flex items-start justify-between">
+                <span className="w-11 h-11 rounded-full bg-wedding-mist gold-border relative flex items-center justify-center text-wedding-lilacDeep">
+                  <Feather className="w-5 h-5" />
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setComposeOpen(false)}
+                  aria-label="Close"
+                  className="w-10 h-10 rounded-full border border-wedding-lilac text-wedding-lilacDeep flex items-center justify-center hover:bg-wedding-mist transition"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+              <div>
+                <h3
+                  id="wish-title"
+                  className="text-3xl text-wedding-lilacDeep font-display"
+                >
+                  Write a wish
+                </h3>
+                <p className="text-sm text-wedding-inkSoft mt-1">
+                  Your name and message will be visible to everyone who visits.
+                </p>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="wish-name"
+                  className="block text-xs text-wedding-inkSoft mb-2 font-medium"
+                >
+                  Your name
+                </label>
+                <input
+                  id="wish-name"
+                  type="text"
+                  maxLength={60}
+                  value={form.name}
+                  onChange={(e) => setForm({ ...form, name: e.target.value })}
+                  className={WISH_INPUT}
+                  placeholder="e.g. Aunty Grace"
+                />
+              </div>
+              <div>
+                <label
+                  htmlFor="wish-message"
+                  className="block text-xs text-wedding-inkSoft mb-2 font-medium"
+                >
+                  Your wish
+                </label>
+                <textarea
+                  id="wish-message"
+                  rows={4}
+                  maxLength={500}
+                  value={form.message}
+                  onChange={(e) =>
+                    setForm({ ...form, message: e.target.value })
+                  }
+                  className={`${WISH_INPUT} resize-none`}
+                  placeholder="Dear Franca & Abanum, ..."
+                />
+                <p className="text-[11px] text-wedding-inkSoft/70 mt-1 text-right">
+                  {form.message.length}/500
+                </p>
+              </div>
+
+              {/* honeypot, hidden from people */}
+              <input
+                type="text"
+                tabIndex={-1}
+                autoComplete="off"
+                aria-hidden="true"
+                value={form.website}
+                onChange={(e) => setForm({ ...form, website: e.target.value })}
+                className="hidden"
+              />
+
+              {error && (
+                <div className="flex items-center gap-2 text-rose-600 bg-rose-500/10 p-3 rounded-xl text-sm">
+                  <AlertCircle className="w-5 h-5 shrink-0" /> {error}
+                </div>
+              )}
+
+              <button
+                type="submit"
+                disabled={sending}
+                className="w-full bg-wedding-lilacDeep hover:bg-wedding-lilac text-white py-3.5 rounded-xl font-medium transition flex items-center justify-center gap-2 shadow-glass disabled:opacity-50"
+              >
+                <Send className="w-4 h-4" />
+                {sending ? "Sending..." : "Send my wish"}
+              </button>
+            </motion.form>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </>
+  );
+}
+
 /* ---------- Page ---------- */
 
 export default function WeddingInvite() {
@@ -616,6 +1573,7 @@ export default function WeddingInvite() {
   }, [hasEntered]);
 
   const [openFaq, setOpenFaq] = useState(null);
+  const [composeOpen, setComposeOpen] = useState(false);
 
   /* Bank */
   const [currency, setCurrency] = useState("NGN");
@@ -789,6 +1747,7 @@ export default function WeddingInvite() {
       </div>
 
       <FloatingGift />
+      <FloatingWish onClick={() => setComposeOpen(true)} hidden={composeOpen} />
 
       {/* HERO */}
       <section className="relative min-h-screen flex flex-col items-center justify-center text-center px-4 pt-20 pb-12 overflow-hidden">
@@ -1081,7 +2040,7 @@ export default function WeddingInvite() {
             12 · 12 · 2026
           </h2>
           <p className="text-wedding-inkSoft text-sm mb-8">
-            Saturday, 1:00 PM WAT
+            Saturday · 11:00 AM WAT
           </p>
 
           <div className="bg-wedding-ivory rounded-2xl p-5 mb-8 text-wedding-ink">
@@ -1142,6 +2101,37 @@ export default function WeddingInvite() {
             </div>
           </div>
 
+          {/* Online option: paste the Zoom link into ZOOM_LINK at the top of the file */}
+          <div className="bg-wedding-ivory rounded-2xl p-5 mb-4 text-left">
+            <div className="flex items-start gap-3">
+              <Video className="w-5 h-5 text-wedding-lilacDeep mt-0.5 shrink-0" />
+              <div className="flex-1">
+                <h3 className="text-lg text-wedding-ink">Join online</h3>
+                {ZOOM_LINK ? (
+                  <>
+                    <p className="text-sm text-wedding-inkSoft mb-3">
+                      Can't make it in person? Join the Kingdom Hall talk on
+                      Zoom.
+                    </p>
+                    <a
+                      href={ZOOM_LINK}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center justify-center gap-2 bg-wedding-lilacDeep hover:bg-wedding-lilac text-white px-5 py-3 rounded-xl text-sm font-medium transition"
+                    >
+                      <Video className="w-4 h-4" /> Join on Zoom
+                    </a>
+                  </>
+                ) : (
+                  <p className="text-sm text-wedding-inkSoft">
+                    The Zoom link for the Kingdom Hall talk will be shared here
+                    soon.
+                  </p>
+                )}
+              </div>
+            </div>
+          </div>
+
           <div className="flex flex-col sm:flex-row gap-3">
             <a
               href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(MAP_QUERY)}`}
@@ -1152,7 +2142,7 @@ export default function WeddingInvite() {
               Get Directions
             </a>
             <a
-              href="https://calendar.google.com/calendar/render?action=TEMPLATE&text=Franca+%26+Abanum+Wedding&dates=20261212T120000Z/20261212T170000Z&details=Join+us+for+our+wedding+celebration!&location=Kingdom+Hall+of+Jehovah%27s+Witnesses"
+              href="https://calendar.google.com/calendar/render?action=TEMPLATE&text=Franca+%26+Abanum+Wedding&dates=20261212T100000Z/20261212T120000Z&details=Join+us+for+our+wedding+celebration!&location=Kingdom+Hall+of+Jehovah%27s+Witnesses"
               target="_blank"
               rel="noopener noreferrer"
               className="flex-1 inline-flex items-center justify-center gap-2 gold-fill hover:brightness-110 text-wedding-ink px-5 py-3.5 rounded-xl text-sm font-medium transition"
@@ -1336,6 +2326,13 @@ export default function WeddingInvite() {
           </motion.div>
         </div>
       </section>
+
+      {/* BEST WISHES */}
+      <Wishes
+        fade={fade}
+        composeOpen={composeOpen}
+        setComposeOpen={setComposeOpen}
+      />
 
       {/* FOOTER */}
       <footer className="py-12 text-center text-xs text-wedding-inkSoft/70 border-t border-wedding-gold/30 bg-wedding-ivory">

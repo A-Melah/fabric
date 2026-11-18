@@ -36,7 +36,7 @@
   background-image: linear-gradient(135deg, #a67c1a 0%, #f0c75e 35%, #fff1b8 50%, #d4a937 70%, #a67c1a 100%);
 }
 
-/* Thin metallic gold border. Needs a positioned element (add `relative` unless already positioned). */
+/* Thin metallic gold border. Needs a positioned element (add relative unless already positioned). */
 @utility gold-border {
   &::after {
     content: "";
@@ -47,7 +47,8 @@
     background: linear-gradient(135deg, #a67c1a 0%, #f0c75e 35%, #fff1b8 50%, #d4a937 70%, #a67c1a 100%);
     -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
     -webkit-mask-composite: xor;
-    mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+    mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    mask-composite: exclude;
     pointer-events: none;
   }
 }
@@ -67,7 +68,7 @@
 
 @keyframes bloom-fall {
   0% {
-    transform: translate3d(0, 0, 0) rotate(0deg);
+    transform: translate3d(0, 0, 0);
     opacity: 0;
   }
 
