@@ -41,7 +41,10 @@ const MAP_QUERY =
   "Kingdom Hall of Jehovah's witnesses, PTI road, Effurun GRA, Warri 330102, Delta"; // TODO: exact address
 const WEDDING_ISO = "2026-12-12T11:00:00+01:00"; // Kingdom Hall talk, 11:00 AM WAT
 // Paste the Zoom link here once you have it. While empty, a "coming soon" note shows.
-const ZOOM_LINK = "";
+const ZOOM_LINK =
+  "https://us06web.zoom.us/j/85660358886?pwd=6gGoCCO11YOQOG56Ejf7KdRx0hY5ja.1";
+const ZOOM_ID = "856 6035 8886";
+const ZOOM_PASSCODE = "FA2026";
 // Set to true once real gallery photos are in /public/images/gallery/.
 // Cards without an image URL (or whose file is missing) still fall back to a placeholder.
 const GALLERY_USE_IMAGES = true;
@@ -53,7 +56,7 @@ const QUOTE_NOTE =
 const QUOTE_BY = "Franca & Abanum";
 
 // Enquiry contacts shown under the FAQs
-const CONTACTS = ["08101036298", "07063533185"];
+const CONTACTS = ["08101036298", "07084236245"];
 
 const BANK = {
   NGN: [
@@ -2040,7 +2043,7 @@ export default function WeddingInvite() {
             12 · 12 · 2026
           </h2>
           <p className="text-wedding-inkSoft text-sm mb-8">
-            Saturday · 11:00 AM WAT
+            Saturday · Kingdom Hall talk at 11:00 AM WAT
           </p>
 
           <div className="bg-wedding-ivory rounded-2xl p-5 mb-8 text-wedding-ink">
@@ -2121,6 +2124,11 @@ export default function WeddingInvite() {
                     >
                       <Video className="w-4 h-4" /> Join on Zoom
                     </a>
+                    <p className="text-xs text-wedding-inkSoft mt-3">
+                      Meeting ID: {ZOOM_ID}
+                      <br />
+                      Passcode: {ZOOM_PASSCODE}
+                    </p>
                   </>
                 ) : (
                   <p className="text-sm text-wedding-inkSoft">
@@ -2139,6 +2147,7 @@ export default function WeddingInvite() {
               rel="noopener noreferrer"
               className="flex-1 inline-flex items-center justify-center gap-2 bg-wedding-lilacDeep hover:bg-wedding-lilac text-white px-5 py-3.5 rounded-xl text-sm font-medium transition"
             >
+              <MapPin className="w-4 h-4" />
               Get Directions
             </a>
             <a
@@ -2147,6 +2156,7 @@ export default function WeddingInvite() {
               rel="noopener noreferrer"
               className="flex-1 inline-flex items-center justify-center gap-2 gold-fill hover:brightness-110 text-wedding-ink px-5 py-3.5 rounded-xl text-sm font-medium transition"
             >
+              <Calendar className="w-4 h-4" />
               Add to Calendar
             </a>
           </div>
