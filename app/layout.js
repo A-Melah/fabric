@@ -18,6 +18,14 @@ const bodyFont = Jost({
 const SITE_URL =
   process.env.NEXT_PUBLIC_SITE_URL || "https://francawedsabanum.amdigital.ng";
 
+// Link-preview photo (1200x630). Lives in public/images/wedding/og.jpg
+const OG_IMAGE = {
+  url: "/images/wedding/og.jpg",
+  width: 1200,
+  height: 630,
+  alt: "Franca & Abanum — December 12, 2026",
+};
+
 export const metadata = {
   metadataBase: new URL(SITE_URL),
   title: "Franca & Abanum — December 12, 2026",
@@ -28,13 +36,13 @@ export const metadata = {
     siteName: "Franca & Abanum's Wedding",
     url: SITE_URL,
     type: "website",
-    // The preview image comes from app/opengraph-image.js automatically.
+    images: [OG_IMAGE],
   },
   twitter: {
     card: "summary_large_image",
     title: "Franca & Abanum are getting married",
     description: "December 12, 2026 · You are invited",
-    // X falls back to the Open Graph image above.
+    images: [OG_IMAGE.url],
   },
 };
 
@@ -45,7 +53,7 @@ export const viewport = {
 export default function RootLayout({ children }) {
   return (
     <html lang="en" className={`${displayFont.variable} ${bodyFont.variable}`}>
-      <body>{children}</body>
+      <body className="relative">{children}</body>
     </html>
   );
 }

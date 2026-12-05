@@ -8,7 +8,13 @@ import React, {
   useRef,
 } from "react";
 import Image from "next/image";
-import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
+import {
+  motion,
+  AnimatePresence,
+  useReducedMotion,
+  useScroll,
+  useTransform,
+} from "framer-motion";
 import {
   Heart,
   Gift,
@@ -178,6 +184,7 @@ function SmartImage({
   className = "",
   priority = false,
   sizes,
+  pos,
 }) {
   const [failed, setFailed] = useState(false);
   const imgRef = useRef(null);
@@ -217,6 +224,7 @@ function SmartImage({
       sizes={sizes}
       priority={priority}
       className={`object-cover ${className}`}
+      style={pos ? { objectPosition: pos } : undefined}
       onError={() => setFailed(true)}
     />
   );
@@ -448,67 +456,328 @@ function ModernGallery({ items }) {
   );
 }
 
-/* ---------- Hero portrait: oval photo wreathed in blossoms ---------- */
+/* ---------- Full-page photo pieces ---------- */
 
-function HeroPortrait() {
-  const N = 16;
+const P = "/images/wedding";
+
+// Welcome-screen slideshow. pos = which part of the photo stays in view when cropped.
+const ENTRY_SLIDES = [
+  { src: `${P}/entry-1.jpg`, pos: "50% 25%" },
+  { src: `${P}/entry-2.jpg`, pos: "50% 28%" },
+  { src: `${P}/entry-3.jpg`, pos: "50% 25%" },
+];
+
+function EntryBackdrop() {
+  const reduce = useReducedMotion();
+  const [i, setI] = useState(0);
+  useEffect(() => {
+    if (reduce) return;
+    const id = setInterval(
+      () => setI((v) => (v + 1) % ENTRY_SLIDES.length),
+      5500,
+    );
+    return () => clearInterval(id);
+  }, [reduce]);
   return (
-    <div className="relative mx-auto mb-8 w-67.5 h-87.5 md:w-82.5 md:h-107.5">
-      <div className="absolute inset-0 rounded-full bg-wedding-lilac/25 blur-3xl" />
-      <motion.div
-        initial={{ opacity: 0, scale: 0.9 }}
-        animate={{ opacity: 1, scale: 1 }}
-        transition={{ duration: 1, ease: [0.22, 1, 0.36, 1], delay: 0.2 }}
-        className="absolute inset-6 rounded-[50%] p-0.5 gold-fill shadow-glass"
-      >
-        <div className="relative w-full h-full rounded-[50%] overflow-hidden bg-wedding-mist border-4 border-white">
-          <SmartImage
-            src="/images/couple/opening_page.jpeg"
-            alt="Franca and Abanum"
-            label="Franca & Abanum"
-            priority
-            sizes="330px"
-          />
-        </div>
-      </motion.div>
-
-      {Array.from({ length: N }).map((_, i) => {
-        const ang = (i / N) * Math.PI * 2;
-        const size = i % 3 === 0 ? 38 : 26;
-        return (
-          <motion.span
-            key={i}
-            className="absolute"
-            style={{
-              left: `${50 + 49 * Math.cos(ang)}%`,
-              top: `${50 + 49 * Math.sin(ang)}%`,
-              width: size,
-              height: size,
-              marginLeft: -size / 2,
-              marginTop: -size / 2,
-            }}
-            initial={{ opacity: 0, scale: 0 }}
-            animate={{ opacity: 1, scale: 1 }}
-            transition={{
-              opacity: { delay: 0.6 + i * 0.05 },
-              scale: { delay: 0.6 + i * 0.05, type: "spring" },
-            }}
+    <div className="absolute inset-0 bg-[#2a0f1a]" aria-hidden="true">
+      {ENTRY_SLIDES.map((s, k) => (
+        <motion.div
+          key={s.src}
+          className="absolute inset-0"
+          animate={{ opacity: k === i ? 1 : 0 }}
+          transition={{ duration: 1.6, ease: "easeInOut" }}
+        >
+          <motion.div
+            className="absolute inset-0"
+            animate={{ scale: k === i && !reduce ? 1.08 : 1 }}
+            transition={
+              k === i
+                ? { duration: 9, ease: "linear" }
+                : { duration: 0, delay: 1.7 }
+            }
           >
-            <span
-              className="block w-full h-full"
-              style={{
-                animation: `bloom-spin ${8 + (i % 4)}s ease-in-out infinite`,
-              }}
-            >
-              <Blossom
-                className="w-full h-full"
-                color={PETALS[i % PETALS.length]}
-              />
-            </span>
-          </motion.span>
-        );
-      })}
+            <Image
+              src={s.src}
+              alt=""
+              fill
+              priority={k === 0}
+              sizes="100vw"
+              className="object-cover"
+              style={{ objectPosition: s.pos }}
+            />
+          </motion.div>
+        </motion.div>
+      ))}
+      <div className="absolute inset-0 bg-linear-to-b from-black/60 via-black/10 to-black/80" />
     </div>
+  );
+}
+
+/** Full-width photo with a gentle parallax and an optional caption. */
+function PhotoBanner({
+  src,
+  pos = "50% 40%",
+  eyebrow,
+  title,
+  sub,
+  className = "h-[60vh] md:h-[75vh]",
+  tint = "from-black/45 via-black/10 to-black/60",
+}) {
+  const ref = useRef(null);
+  const reduce = useReducedMotion();
+  const { scrollYProgress } = useScroll({
+    target: ref,
+    offset: ["start end", "end start"],
+  });
+  const y = useTransform(
+    scrollYProgress,
+    [0, 1],
+    reduce ? ["0%", "0%"] : ["-7%", "7%"],
+  );
+  return (
+    <div
+      ref={ref}
+      className={`relative overflow-hidden bg-[#2a0f1a] ${className}`}
+    >
+      <motion.div style={{ y }} className="absolute inset-x-0 inset-y-[-9%]">
+        <Image
+          src={src}
+          alt=""
+          fill
+          sizes="100vw"
+          className="object-cover"
+          style={{ objectPosition: pos }}
+        />
+      </motion.div>
+      <div className={`absolute inset-0 bg-linear-to-b ${tint}`} />
+      {(eyebrow || title) && (
+        <motion.div
+          initial={{ opacity: 0, y: 24 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true, margin: "-80px" }}
+          transition={{ duration: 0.8 }}
+          className="absolute inset-x-0 bottom-0 px-6 pb-12 md:pb-16 text-center text-white"
+        >
+          {eyebrow && (
+            <span className="font-display italic text-base md:text-lg text-wedding-goldPale block mb-2">
+              {eyebrow}
+            </span>
+          )}
+          {title && (
+            <h2 className="text-3xl sm:text-4xl md:text-6xl drop-shadow-lg">
+              {title}
+            </h2>
+          )}
+          {sub && (
+            <p className="mt-3 text-sm md:text-base text-white/85">{sub}</p>
+          )}
+        </motion.div>
+      )}
+    </div>
+  );
+}
+
+/* ---------- "Love is..." chapters ---------- */
+
+// Heart outline in 0..1 units (used for both the clip and the gold line)
+const HEART_D =
+  "M0.5 0.95 C0.12 0.66 0 0.46 0 0.28 C0 0.1 0.14 0 0.28 0 C0.38 0 0.46 0.05 0.5 0.14 C0.54 0.05 0.62 0 0.72 0 C0.86 0 1 0.1 1 0.28 C1 0.46 0.88 0.66 0.5 0.95 Z";
+
+const LOVE = [
+  {
+    title: "joyful",
+    text: "It laughs easily and turns ordinary days into celebrations.",
+    src: `${P}/love-1.jpg`,
+    pos: "50% 38%",
+  },
+  {
+    title: "steady",
+    text: "It stands beside you, quietly, whatever the weather.",
+    src: `${P}/love-2.jpg`,
+    pos: "50% 30%",
+  },
+  {
+    title: "tender",
+    text: "It notices the small things, and takes care of them.",
+    src: `${P}/love-3.jpg`,
+    pos: "50% 55%",
+  },
+];
+
+function LoveChapters() {
+  return (
+    <section className="relative py-24 px-6 bg-wedding-ivory overflow-hidden">
+      <svg width="0" height="0" className="absolute" aria-hidden="true">
+        <defs>
+          <clipPath id="love-heart" clipPathUnits="objectBoundingBox">
+            <path d={HEART_D} />
+          </clipPath>
+        </defs>
+      </svg>
+      <BloomScatter count={6} className="opacity-40" />
+      <div className="relative z-10 max-w-5xl mx-auto">
+        <motion.div
+          initial={{ opacity: 0, y: 24 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true }}
+          transition={{ duration: 0.7 }}
+          className="text-center mb-16 md:mb-24"
+        >
+          <span className="font-display italic text-wedding-gold text-lg">
+            In our own words
+          </span>
+          <h2 className="text-5xl md:text-7xl text-wedding-lilacDeep mt-2">
+            Love is&hellip;
+          </h2>
+        </motion.div>
+
+        <div className="space-y-20 md:space-y-32">
+          {LOVE.map((c, i) => (
+            <div
+              key={c.title}
+              className="grid md:grid-cols-2 gap-10 md:gap-20 items-center"
+            >
+              <motion.div
+                initial={{ opacity: 0, y: 50, scale: 0.92 }}
+                whileInView={{ opacity: 1, y: 0, scale: 1 }}
+                viewport={{ once: true, margin: "-80px" }}
+                transition={{ duration: 0.9, ease: [0.22, 1, 0.36, 1] }}
+                className={`relative mx-auto w-full max-w-xs md:max-w-md aspect-20/19 ${
+                  i % 2 ? "md:order-2" : ""
+                }`}
+              >
+                <div className="absolute inset-0 bg-wedding-lilac/25 blur-3xl rounded-full" />
+                <div
+                  className="absolute inset-0 shadow-glass"
+                  style={{ clipPath: "url(#love-heart)" }}
+                >
+                  <SmartImage
+                    src={c.src}
+                    alt="Franca and Abanum"
+                    sizes="(max-width: 768px) 80vw, 440px"
+                    className=""
+                    pos={c.pos}
+                  />
+                </div>
+                <svg
+                  viewBox="0 0 1 1"
+                  preserveAspectRatio="none"
+                  className="absolute inset-0 w-full h-full pointer-events-none overflow-visible"
+                  aria-hidden="true"
+                >
+                  <path
+                    d={HEART_D}
+                    fill="none"
+                    stroke="#c9a24b"
+                    strokeWidth="3"
+                    vectorEffect="non-scaling-stroke"
+                  />
+                  <path
+                    d={HEART_D}
+                    fill="none"
+                    stroke="#c9a24b"
+                    strokeOpacity="0.45"
+                    strokeWidth="1"
+                    vectorEffect="non-scaling-stroke"
+                    transform="translate(0.018 0.02)"
+                  />
+                </svg>
+                {[
+                  "-top-3 right-6 w-6 h-6",
+                  "top-1/3 -left-4 w-5 h-5",
+                  "bottom-8 -right-3 w-5 h-5",
+                ].map((cls, k) => (
+                  <motion.span
+                    key={k}
+                    className={`absolute ${cls} text-wedding-lilac`}
+                    animate={{ y: [0, -10, 0], opacity: [0.5, 1, 0.5] }}
+                    transition={{
+                      duration: 3 + k,
+                      repeat: Infinity,
+                      delay: k * 0.7,
+                    }}
+                  >
+                    <Heart className="w-full h-full fill-current" />
+                  </motion.span>
+                ))}
+              </motion.div>
+
+              <motion.div
+                initial={{ opacity: 0, x: i % 2 ? -30 : 30 }}
+                whileInView={{ opacity: 1, x: 0 }}
+                viewport={{ once: true, margin: "-80px" }}
+                transition={{ duration: 0.8, delay: 0.15 }}
+                className="text-center md:text-left"
+              >
+                <span className="gold-text font-display text-6xl md:text-7xl leading-none">
+                  0{i + 1}
+                </span>
+                <h3 className="font-display italic text-4xl md:text-6xl text-wedding-lilacDeep mt-2 mb-4">
+                  {c.title}
+                </h3>
+                <p className="text-wedding-inkSoft text-base md:text-lg max-w-sm mx-auto md:mx-0 leading-relaxed">
+                  {c.text}
+                </p>
+              </motion.div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/** A slow, endless strip of the remaining photos. */
+const MOMENTS = Array.from(
+  { length: 12 },
+  (_, i) => `${P}/moment-${String(i + 1).padStart(2, "0")}.jpg`,
+);
+
+function MomentsReel() {
+  const reduce = useReducedMotion();
+  const card =
+    "relative shrink-0 h-64 md:h-96 aspect-2/3 rounded-2xl overflow-hidden gold-border shadow-glassSoft bg-wedding-mist";
+  const list = (suffix, hidden) =>
+    MOMENTS.map((src, i) => (
+      <div key={suffix + i} className={card} aria-hidden={hidden || undefined}>
+        <SmartImage
+          src={src}
+          alt={hidden ? "" : "Franca and Abanum"}
+          sizes="260px"
+        />
+      </div>
+    ));
+  return (
+    <section className="py-16 bg-wedding-ivory overflow-hidden">
+      <motion.div
+        initial={{ opacity: 0, y: 20 }}
+        whileInView={{ opacity: 1, y: 0 }}
+        viewport={{ once: true }}
+        transition={{ duration: 0.7 }}
+        className="text-center mb-10 px-6"
+      >
+        <h2 className="text-3xl md:text-4xl text-wedding-lilacDeep mb-2">
+          Little moments
+        </h2>
+        <p className="text-sm text-wedding-inkSoft">
+          A few more smiles from us to you.
+        </p>
+      </motion.div>
+      {reduce ? (
+        <div className="flex gap-4 overflow-x-auto px-6 pb-2">
+          {list("a", false)}
+        </div>
+      ) : (
+        <motion.div
+          className="flex gap-4 w-max"
+          animate={{ x: ["0%", "-50%"] }}
+          transition={{ duration: 90, ease: "linear", repeat: Infinity }}
+        >
+          <div className="flex gap-4">{list("a", false)}</div>
+          <div className="flex gap-4 pr-4">{list("b", true)}</div>
+        </motion.div>
+      )}
+    </section>
   );
 }
 
@@ -1694,18 +1963,30 @@ export default function WeddingInvite() {
             initial={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.8 }}
-            className="fixed inset-0 z-70 bg-wedding-ivory flex flex-col items-center justify-center text-center px-6 overflow-hidden"
+            className="fixed inset-0 z-70 flex flex-col items-center justify-between text-center px-6 py-14 overflow-hidden"
           >
-            <BloomScatter count={10} className="opacity-50" />
-            <div className="relative flex flex-col items-center bg-wedding-ivory/85 rounded-4xl px-6 py-8 mx-2">
-              <Blossom className="w-12 h-12 mb-5" />
-              <span className="text-sm text-wedding-lilacDeep mb-3 font-display italic">
+            <EntryBackdrop />
+            <motion.div
+              initial={{ opacity: 0, y: -16 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 1, delay: 0.3 }}
+              className="relative flex flex-col items-center"
+            >
+              <Blossom className="w-12 h-12 mb-4" color="#f6e3a1" />
+              <span className="text-base text-white/90 font-display italic drop-shadow">
                 You're invited to the wedding of
               </span>
-              <h1 className="text-4xl sm:text-5xl md:text-7xl font-display mb-2 text-wedding-lilacDeep">
+            </motion.div>
+            <motion.div
+              initial={{ opacity: 0, y: 24 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 1, delay: 0.5 }}
+              className="relative flex flex-col items-center"
+            >
+              <h1 className="text-4xl sm:text-5xl md:text-7xl font-display mb-2 text-white drop-shadow-lg">
                 Franca <span className="gold-text italic">&amp;</span> Abanum
               </h1>
-              <p className="text-sm text-wedding-inkSoft mb-10">
+              <p className="text-sm text-white/85 mb-8 tracking-[0.25em] uppercase">
                 December 12, 2026
               </p>
               <button
@@ -1714,7 +1995,7 @@ export default function WeddingInvite() {
               >
                 <Music2 className="w-4 h-4" /> Open invitation
               </button>
-            </div>
+            </motion.div>
           </motion.div>
         )}
       </AnimatePresence>
@@ -1753,52 +2034,72 @@ export default function WeddingInvite() {
       <FloatingWish onClick={() => setComposeOpen(true)} hidden={composeOpen} />
 
       {/* HERO */}
-      <section className="relative min-h-screen flex flex-col items-center justify-center text-center px-4 pt-20 pb-12 overflow-hidden">
-        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,#f1ebf8_0%,#fdfaf4_60%)]" />
-        <BloomScatter count={16} className="opacity-50" />
+      <section className="relative min-h-screen overflow-hidden bg-[#2a0f1a] text-white">
+        <div className="absolute inset-0 md:left-[42%]">
+          <motion.div
+            initial={{ scale: 1.12 }}
+            animate={{ scale: 1 }}
+            transition={{ duration: 2.4, ease: [0.22, 1, 0.36, 1] }}
+            className="absolute inset-0"
+          >
+            <Image
+              src={`${P}/hero.jpg`}
+              alt="Franca and Abanum"
+              fill
+              priority
+              sizes="(max-width: 768px) 100vw, 60vw"
+              className="object-cover object-[50%_25%]"
+            />
+          </motion.div>
+          <div className="absolute inset-0 bg-linear-to-b from-black/65 via-black/5 to-black/85 md:bg-linear-to-r md:from-[#2a0f1a] md:via-[#2a0f1a]/25 md:to-transparent" />
+        </div>
         <BloomDrift count={4} />
 
-        <div className="relative z-20 max-w-3xl mx-auto">
+        <div className="relative z-20 min-h-screen flex flex-col justify-between md:justify-center md:gap-10 px-6 md:pl-14 lg:pl-24 md:w-1/2 pt-20 pb-10 text-center md:text-left">
           <motion.p
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             transition={{ delay: 0.2 }}
-            className="font-display italic text-wedding-lilacDeep text-lg mb-5"
+            className="font-display italic text-wedding-goldPale text-lg"
           >
             Together with their families
           </motion.p>
 
-          <HeroPortrait />
-
-          <motion.h1
-            initial={{ opacity: 0, y: 24 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.6, duration: 0.8 }}
-            className="text-4xl sm:text-5xl md:text-7xl text-wedding-lilacDeep mb-2"
-          >
-            Franca <span className="gold-text italic">&amp;</span> Abanum
-          </motion.h1>
-          <p className="text-lg md:text-xl text-wedding-inkSoft font-light mb-8">
-            Saturday, December 12, 2026
-          </p>
-
-          <Countdown target={weddingDate} />
-
-          <a
-            href="#story"
-            className="mt-8 flex flex-col items-center text-wedding-lilacDeep text-sm"
-            aria-label="Read our story"
-          >
-            <span className="font-display italic">Our story</span>
-            <motion.span
-              animate={{ y: [0, 6, 0] }}
-              transition={{ duration: 1.6, repeat: Infinity }}
+          <div>
+            <motion.h1
+              initial={{ opacity: 0, y: 24 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: 0.6, duration: 0.8 }}
+              className="text-4xl sm:text-5xl md:text-6xl lg:text-7xl text-white drop-shadow-lg mb-2"
             >
-              <ChevronDown className="w-5 h-5" />
-            </motion.span>
-          </a>
+              Franca <span className="gold-text italic">&amp;</span> Abanum
+            </motion.h1>
+            <p className="text-lg md:text-xl text-white/85 font-light mb-8">
+              Saturday, December 12, 2026
+            </p>
+
+            <div className="md:[&>div]:mx-0 md:[&>div]:mb-0">
+              <Countdown target={weddingDate} />
+            </div>
+
+            <a
+              href="#story"
+              className="mt-6 md:mt-10 flex flex-col items-center md:items-start text-wedding-goldPale text-sm"
+              aria-label="Read our story"
+            >
+              <span className="font-display italic">Our story</span>
+              <motion.span
+                animate={{ y: [0, 6, 0] }}
+                transition={{ duration: 1.6, repeat: Infinity }}
+              >
+                <ChevronDown className="w-5 h-5" />
+              </motion.span>
+            </a>
+          </div>
         </div>
       </section>
+
+      <LoveChapters />
 
       {/* STORY */}
       <section
@@ -1877,6 +2178,18 @@ export default function WeddingInvite() {
             "radial-gradient(ellipse at 15% 10%, #b79fe8 0%, transparent 50%), radial-gradient(ellipse at 90% 100%, rgba(212,169,55,0.38) 0%, transparent 45%), linear-gradient(to bottom, #6a45a6, #3e2570)",
         }}
       >
+        {/* photo behind the quote */}
+        <div className="absolute inset-0" aria-hidden="true">
+          <Image
+            src={`${P}/quote.jpg`}
+            alt=""
+            fill
+            sizes="100vw"
+            className="object-cover object-[50%_45%] opacity-55"
+          />
+          <div className="absolute inset-0 bg-linear-to-b from-[#3e2570]/80 via-[#3e2570]/50 to-[#2a1750]/85" />
+        </div>
+
         {/* giant slow-turning blossoms for depth */}
         <div
           className="absolute -top-24 -left-24 w-72 h-72 md:w-104 md:h-104 opacity-25 pointer-events-none"
@@ -1996,9 +2309,9 @@ export default function WeddingInvite() {
             <BloomRow n={3} />
             <span className="h-px w-14 gold-fill" />
           </motion.div>
-          <figcaption className="mt-4 font-display italic text-xl gold-text">
+          {/* <figcaption className="mt-4 font-display italic text-xl gold-text">
             {QUOTE_BY}
-          </figcaption>
+          </figcaption> */}
         </figure>
       </section>
 
@@ -2014,6 +2327,13 @@ export default function WeddingInvite() {
         </motion.div>
         <ModernGallery items={memories} />
       </section>
+
+      <PhotoBanner
+        src={`${P}/venue.jpg`}
+        pos="50% 28%"
+        eyebrow="Save the date"
+        title="Come celebrate with us"
+      />
 
       {/* WHEN & WHERE */}
       <section className="relative py-24 px-6 bg-wedding-mist overflow-hidden">
@@ -2163,6 +2483,15 @@ export default function WeddingInvite() {
         </motion.div>
       </section>
 
+      <PhotoBanner
+        src={`${P}/gift.jpg`}
+        pos="50% 50%"
+        eyebrow="With all our love"
+        title="Two hearts, one promise"
+        className="h-[45vh] md:h-[60vh]"
+        tint="from-black/30 via-black/20 to-black/65"
+      />
+
       {/* GIFT / BANK DETAILS */}
       <section
         id="gift"
@@ -2244,8 +2573,8 @@ export default function WeddingInvite() {
       </section>
 
       {/* DRESS CODE */}
-      <section className="py-24 px-6 bg-wedding-mist text-center">
-        <motion.div {...fade} className="max-w-4xl mx-auto">
+      <section className="relative overflow-hidden py-24 px-6 bg-wedding-mist text-center">
+        <motion.div {...fade} className="relative z-10 max-w-4xl mx-auto">
           <h2 className="text-4xl md:text-5xl mb-4 text-wedding-lilacDeep">
             Dress code &amp; colours
           </h2>
@@ -2269,12 +2598,31 @@ export default function WeddingInvite() {
               </motion.div>
             ))}
           </div>
+
+          <div className="mt-12 grid grid-cols-2 gap-3 md:gap-6 max-w-xl mx-auto">
+            {[`${P}/dress-1.jpg`, `${P}/dress-2.jpg`].map((src, i) => (
+              <motion.div
+                key={src}
+                initial={{ opacity: 0, y: 30, rotate: i === 0 ? -2 : 2 }}
+                whileInView={{ opacity: 1, y: 0, rotate: i === 0 ? -1.5 : 1.5 }}
+                viewport={{ once: true }}
+                transition={{ duration: 0.8, delay: i * 0.15 }}
+                className="relative aspect-3/4 rounded-3xl overflow-hidden gold-border shadow-glass bg-wedding-ivory"
+              >
+                <SmartImage
+                  src={src}
+                  alt="Franca and Abanum in burgundy and gold"
+                  sizes="(max-width: 768px) 45vw, 280px"
+                />
+              </motion.div>
+            ))}
+          </div>
         </motion.div>
       </section>
 
       {/* FAQ */}
-      <section className="py-24 px-6 bg-wedding-ivory">
-        <div className="max-w-3xl mx-auto">
+      <section className="relative overflow-hidden py-24 px-6 bg-wedding-ivory">
+        <div className="relative z-10 max-w-3xl mx-auto">
           <motion.div {...fade} className="text-center mb-12">
             <h2 className="text-4xl md:text-5xl mb-3 text-wedding-lilacDeep">
               Frequently Asked Questions (FAQs)
@@ -2344,10 +2692,22 @@ export default function WeddingInvite() {
         setComposeOpen={setComposeOpen}
       />
 
+      <MomentsReel />
+
+      <PhotoBanner
+        src={`${P}/closing.jpg`}
+        pos="50% 28%"
+        eyebrow="With love and gratitude"
+        title="See you on the 12th"
+        // sub="Franca & Abanum"
+        className="h-[70vh] md:h-[85vh]"
+        tint="from-black/20 via-black/10 to-black/80"
+      />
+
       {/* FOOTER */}
-      <footer className="py-12 text-center text-xs text-wedding-inkSoft/70 border-t border-wedding-gold/30 bg-wedding-ivory">
-        <BloomRow n={5} className="mb-3" />
-        <p className="text-base text-wedding-ink font-display">
+      <footer className="relative overflow-hidden py-12 text-center text-xs text-wedding-inkSoft/70 border-t border-wedding-gold/30 bg-wedding-ivory">
+        <BloomRow n={5} className="relative z-10 mb-3" />
+        <p className="relative z-10 text-base text-wedding-ink font-display">
           Franca &amp; Abanum
         </p>
       </footer>
