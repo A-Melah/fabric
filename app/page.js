@@ -2048,7 +2048,7 @@ export default function WeddingInvite() {
               fill
               priority
               sizes="(max-width: 768px) 100vw, 60vw"
-              className="object-cover object-[50%_25%]"
+              className="object-cover object-[25%_25%]"
             />
           </motion.div>
           <div className="absolute inset-0 bg-linear-to-b from-black/65 via-black/5 to-black/85 md:bg-linear-to-r md:from-[#2a0f1a] md:via-[#2a0f1a]/25 md:to-transparent" />
