@@ -20,7 +20,7 @@ const SITE_URL =
 
 // Link-preview photo (1200x630). Lives in public/images/wedding/og.jpg
 const OG_IMAGE = {
-  url: "/images/wedding/og.jpg",
+  url: "/images/wedding/og1.jpg",
   width: 1200,
   height: 630,
   alt: "Franca & Abanum — December 12, 2026",
